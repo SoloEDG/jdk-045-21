@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import type { ExposedSheet, ExposureRecipe, MaterialId, PaperFormat, PlacedObject } from '../shared/document'
+import { useEffect, useMemo, useState } from 'react'
+import type { ExposedSheet, ExposureRecipe, MaterialId, PaperFormat, PlacedObject, PrintRecord } from '../shared/document'
 import { placeObject, startingPlate } from '../features/layout'
 import { illuminate, useExposure } from '../features/exposure'
-import { printImage, useRinse } from '../features/rinse'
+import { printImage, stateImage, useRinse } from '../features/rinse'
 import { useCollection } from '../features/collection'
 
 export function useDarkroom() {
@@ -12,11 +12,11 @@ export function useDarkroom() {
   const [intensity, setIntensity] = useState(0.8)
   const [sheet, setSheet] = useState<ExposedSheet | null>(null)
   const [showPrint, setShowPrint] = useState(false)
+  const [resume, setResume] = useState<PrintRecord['rinse'] | null>(null)
   const exposure = useExposure()
-  const rinse = useRinse()
+  const rinse = useRinse(sheet, resume)
   const collection = useCollection()
-  const locked = exposure.timer.phase === 'running' || rinse.running
-  const active = locked || exposure.timer.phase === 'paused'
+  const locked = exposure.timer.phase === 'running' || exposure.timer.phase === 'paused'
 
   useEffect(() => {
     if (exposure.timer.phase !== 'complete') return
@@ -45,15 +45,16 @@ export function useDarkroom() {
     })
   }
 
-  function restore(recipe: ExposureRecipe) {
+  function restore(recipe: ExposureRecipe, snapshot?: PrintRecord['rinse']) {
     exposure.reset()
-    rinse.reset()
-    setSheet(null)
     setPlate(recipe.plate)
     setSeconds(recipe.seconds)
     setIntensity(recipe.intensity)
     select(null)
-    setShowPrint(false)
+    setShowPrint(oriented(recipe.plate.format))
+    // 先摆好收藏里的纸样，再让冲洗台沿用它记下的现场（含提拉记录）。
+    setResume(snapshot ?? null)
+    setSheet(illuminate(recipe))
   }
 
   return {
@@ -63,17 +64,25 @@ export function useDarkroom() {
       select(null)
     },
     format: (format: PaperFormat) => setPlate(current => ({ ...current, format })),
-    restore, sheet, showPrint, setShowPrint, seconds, setSeconds, intensity, setIntensity, locked, active, exposure, rinse, collection,
+    restore, sheet, showPrint, setShowPrint, seconds, setSeconds, intensity, setIntensity, locked, exposure, rinse, collection,
+    active: locked,
     expose: () => {
       setSheet(null)
+      setResume(null)
       setShowPrint(false)
-      rinse.reset()
       exposure.start(seconds)
     },
+    /** 收藏：存下停手时的纸面样子（不是理想成品），以及能接着冲的现场。 */
     save: (title: string) => {
-      if (!sheet || rinse.progress < 1) return false
+      if (!sheet || !rinse.state) return false
       const { plate, seconds, intensity } = sheet
-      return collection.save({ plate, seconds, intensity }, printImage(sheet), title)
+      return collection.save({ plate, seconds, intensity }, stateImage(sheet, rinse.state), title, rinse.snapshot() ?? undefined)
     },
+    /** 同一块版、同一曝光下的全浸成品，用来核对最终蓝度。 */
+    reference: () => sheet ? printImage(sheet) : null,
   }
+}
+
+function oriented(format: PaperFormat) {
+  return format === 'portrait'
 }

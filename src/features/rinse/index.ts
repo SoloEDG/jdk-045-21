@@ -1,4 +1,7 @@
 export { DevelopedCanvas } from './ui/DevelopedCanvas'
 export { RinseDesk } from './ui/RinseDesk'
+export { RinseTray } from './ui/RinseTray'
 export { useRinse } from './model/useRinse'
-export { printImage } from './lib/printImage'
+export { printImage, stateImage } from './lib/printImage'
+export { defaultDip, traySize } from './model/wash'
+export type { RinseState, RinseParams } from './model/wash'

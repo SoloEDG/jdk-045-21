@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ExposureRecipe, PrintRecord } from '../../../shared/document'
+import type { ExposureRecipe, PrintRecord, RinseSnapshot } from '../../../shared/document'
 import { loadPrints, printLimit, writePrints } from './storage'
 
 export function useCollection() {
@@ -20,12 +20,13 @@ export function useCollection() {
   return {
     prints, error,
     compared: compareIds.flatMap(id => prints.filter(print => print.id === id)),
-    save: (recipe: ExposureRecipe, image: string, title: string) => {
+    save: (recipe: ExposureRecipe, image: string, title: string, rinse?: RinseSnapshot) => {
       if (prints.length >= printLimit) {
         setError(`作品册已满（${printLimit} 件），请先移除一张。`)
         return false
       }
-      const record = { id: crypto.randomUUID(), title: title.trim() || '未命名纸样', date: new Date().toISOString(), recipe, image }
+      const record: PrintRecord = { id: crypto.randomUUID(), title: title.trim() || '未命名纸样', date: new Date().toISOString(), recipe, image }
+      if (rinse) record.rinse = rinse
       return commit([record, ...prints])
     },
     remove: (id: string) => {
